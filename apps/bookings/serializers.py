@@ -18,10 +18,11 @@ class BookingCreateSerializer(serializers.Serializer):
 
 class BookingSerializer(serializers.ModelSerializer):
     car_name = serializers.SerializerMethodField()
+    car_image = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
-        fields = ["id", "car", "car_name", "pickup_date", "return_date", "pickup_location", "return_location",
+        fields = ["id", "car", "car_name", "car_image", "pickup_date", "return_date", "pickup_location", "return_location",
                   "total_price", "status", "insurance", "additional_features", "days", "pay_now", "notes",
                   "payment_failure_reason", "additional_fee_status", "additional_fee_amount",
                   "additional_fee_reason", "created_at"]
@@ -29,6 +30,9 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_car_name(self, obj):
         return str(obj.car) if obj.car else None
+
+    def get_car_image(self, obj):
+        return obj.car.image if obj.car and obj.car.image else None
 
 
 class StaffBookingSerializer(BookingSerializer):
