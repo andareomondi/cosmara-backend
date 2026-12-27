@@ -29,7 +29,7 @@ def set_session_cookies(response, access, refresh):
     response.set_cookie(settings.ACCESS_COOKIE, access, max_age=15 * 60, httponly=True,
                         secure=secure, samesite="Lax", domain=domain, path="/")
     response.set_cookie(settings.REFRESH_COOKIE, refresh, max_age=30 * 24 * 3600, httponly=True,
-                        secure=secure, samesite="Lax", domain=domain, path="/api/v1/auth/")
+                        secure=secure, samesite="Lax", domain=domain, path="/")
     response.set_cookie(settings.CSRF_COOKIE, _new_csrf(), max_age=30 * 24 * 3600, httponly=False,
                         secure=secure, samesite="Lax", domain=domain, path="/")
     return response
@@ -38,7 +38,7 @@ def set_session_cookies(response, access, refresh):
 def clear_session_cookies(response):
     domain = settings.AUTH_COOKIE_DOMAIN
     response.delete_cookie(settings.ACCESS_COOKIE, domain=domain, path="/")
-    response.delete_cookie(settings.REFRESH_COOKIE, domain=domain, path="/api/v1/auth/")
+    response.delete_cookie(settings.REFRESH_COOKIE, domain=domain, path="/")
     response.delete_cookie(settings.CSRF_COOKIE, domain=domain, path="/")
     return response
 
