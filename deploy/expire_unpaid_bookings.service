@@ -1,0 +1,9 @@
+[Unit]
+Description=Cosmara job: expire_unpaid_bookings
+
+[Service]
+Type=oneshot
+User=cosmara
+WorkingDirectory=/srv/cosmara-backend
+EnvironmentFile=/srv/cosmara-backend/.env
+ExecStart=/srv/cosmara-backend/.venv/bin/python manage.py expire_unpaid_bookings
