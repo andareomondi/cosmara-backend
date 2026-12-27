@@ -5,8 +5,8 @@ from apps.core.models import TimeStampedModel
 
 
 class AirportPickupRate(TimeStampedModel):
-    airport_code = models.CharField(max_length=10)
-    airport_name = models.CharField(max_length=120)
+    airport_code = models.CharField(max_length=12)
+    airport_name = models.CharField(max_length=100)
     destination = models.CharField(max_length=120)
     fare_amount = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     currency = models.CharField(max_length=3, default="KES", editable=False)
@@ -15,24 +15,22 @@ class AirportPickupRate(TimeStampedModel):
     class Meta:
         ordering = ["airport_name", "destination"]
 
+    def __str__(self):
+        return f"{self.airport_name} to {self.destination}"
+
 
 class AirportPickup(TimeStampedModel):
     STATUS = [
-        ("pending_payment", "Pending payment"),
-        ("payment_failed", "Payment failed"),
-        ("requested", "Requested"),
-        ("accepted", "Accepted"),
-        ("in_progress", "In progress"),
-        ("completed", "Completed"),
-        ("rejected", "Rejected"),
-        ("cancelled", "Cancelled"),
+        ("pending_payment", "Pending payment"), ("payment_failed", "Payment failed"), ("requested", "Requested"),
+        ("accepted", "Accepted"), ("in_progress", "In progress"), ("completed", "Completed"),
+        ("rejected", "Rejected"), ("cancelled", "Cancelled"),
     ]
     PAYMENT_STATUS = [("pending", "Pending"), ("paid", "Paid"), ("failed", "Failed"), ("refunded", "Refunded")]
 
     customer = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="airport_pickups")
     rate = models.ForeignKey(AirportPickupRate, on_delete=models.PROTECT, related_name="pickups")
-    airport_code = models.CharField(max_length=10)
-    airport_name = models.CharField(max_length=120)
+    airport_code = models.CharField(max_length=12)
+    airport_name = models.CharField(max_length=100)
     destination = models.CharField(max_length=120)
     fare_amount = models.PositiveIntegerField()
     currency = models.CharField(max_length=3, default="KES", editable=False)
@@ -50,13 +48,3 @@ class AirportPickup(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
-
-    def on_payment_succeeded(self, payment):
-        from apps.airport import services
-
-        services.pickup_paid(self, payment)
-
-    def on_payment_failed(self, payment, reason):
-        from apps.airport import services
-
-        services.pickup_payment_failed(self, payment, reason)

@@ -1,8 +1,9 @@
 from django.urls import path
 
-from apps.cars import staff_views
+from apps.cars import views
 
 urlpatterns = [
-    path("", staff_views.StaffCarListCreateView.as_view()),
-    path("<uuid:pk>/", staff_views.StaffCarDetailView.as_view()),
+    path("", views.StaffCarListCreateView.as_view()),
+    path("<uuid:pk>/", views.StaffCarDetailView.as_view()),
+    path("<uuid:pk>/availability/", views.StaffCarAvailabilityView.as_view()),
 ]

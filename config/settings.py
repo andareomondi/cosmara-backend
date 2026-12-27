@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "drf_spectacular",
     "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "apps.core",
@@ -115,6 +116,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ---- API -------------------------------------------------------------------
 
 REST_FRAMEWORK = {
+    "DEFAULT_SCHEMA_CLASS": "apps.core.schema.CsrfAwareAutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": ["apps.core.authentication.CookieJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
@@ -155,6 +157,8 @@ CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 # ---- Product settings --------------------------------------------------------
 
 FRONTEND_URL = env("FRONTEND_URL", "http://localhost:3000")
+API_PUBLIC_URL = env("API_PUBLIC_URL", "http://localhost:8000")
+TURNSTILE_SECRET_KEY = env("TURNSTILE_SECRET_KEY", "")
 TEAM_INBOX = env("TEAM_INBOX", "cosmaragroup@gmail.com")
 RESEND_API_KEY = env("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = env("RESEND_FROM_EMAIL", "Cosmara <bookings@cosmara.co.ke>")
@@ -166,14 +170,6 @@ MAX_PAYMENT_ATTEMPTS = 3
 MIN_PARTNER_AGE_YEARS = 18
 MIN_CAR_PHOTOS = 5
 
-MPESA = {
-    "ENV": env("MPESA_ENV", "sandbox"),
-    "CONSUMER_KEY": env("MPESA_CONSUMER_KEY", ""),
-    "CONSUMER_SECRET": env("MPESA_CONSUMER_SECRET", ""),
-    "SHORTCODE": env("MPESA_SHORTCODE", ""),
-    "PASSKEY": env("MPESA_PASSKEY", ""),
-    "CALLBACK_URL": env("MPESA_CALLBACK_URL", ""),
-}
 PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", "")
 
 # ---- Storage -----------------------------------------------------------------
@@ -208,3 +204,15 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 31536000
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Cosmara API",
+    "DESCRIPTION": "Backend for the Cosmara car-hire platform. Sign in with POST /api/v1/auth/login/, "
+                   "then use the Authorize button or the browser session cookies.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": (["rest_framework.permissions.AllowAny"] if env("API_DOCS_PUBLIC", default=False, cast=bool)
+                          else ["apps.core.permissions.IsSuperAdmin"]),
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SWAGGER_UI_SETTINGS": {"persistAuthorization": True, "tryItOutEnabled": True},
+}

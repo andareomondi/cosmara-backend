@@ -6,6 +6,7 @@ from apps.core.models import TimeStampedModel
 
 
 class Car(TimeStampedModel):
+    TYPES = [("sedan", "Sedan"), ("suv", "SUV"), ("coupe", "Coupe"), ("hatchback", "Hatchback"), ("truck", "Truck")]
     TRANSMISSIONS = [("manual", "Manual"), ("automatic", "Automatic")]
     FUELS = [("petrol", "Petrol"), ("diesel", "Diesel"), ("hybrid", "Hybrid"), ("electric", "Electric")]
 
@@ -14,10 +15,10 @@ class Car(TimeStampedModel):
     year = models.PositiveSmallIntegerField()
     price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
     rating = models.DecimalField(max_digits=3, decimal_places=1, default=0)
-    reviews_count = models.PositiveIntegerField(default=0)
+    reviews = models.PositiveIntegerField(default=0)
     image = models.URLField(blank=True)
     images = ArrayField(models.URLField(max_length=500), default=list, blank=True)
-    type = models.CharField(max_length=30, blank=True)
+    type = models.CharField(max_length=20, choices=TYPES, blank=True)
     seats = models.PositiveSmallIntegerField()
     transmission = models.CharField(max_length=10, choices=TRANSMISSIONS)
     fuel = models.CharField(max_length=10, choices=FUELS)
@@ -26,12 +27,9 @@ class Car(TimeStampedModel):
     description = models.TextField(blank=True)
     available = models.BooleanField(default=True)
     chauffeured = models.BooleanField(default=False)
-    partner = models.ForeignKey(
-        "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="cars"
-    )
-    partner_payout_per_day = models.DecimalField(
-        max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
-    )
+    partner = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="cars")
+    partner_payout_per_day = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["name", "model"]

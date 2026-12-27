@@ -1,3 +1,5 @@
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -9,6 +11,7 @@ from apps.storage import services
 class StaffPresignView(APIView):
     permission_classes = [IsSuperAdmin]
 
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         prefix = request.data.get("prefix", "")
         try:
@@ -22,5 +25,6 @@ class StaffPresignView(APIView):
 class StaffConfirmUploadView(APIView):
     permission_classes = [IsSuperAdmin]
 
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         return Response(services.confirm_upload(request.data.get("key", "")))

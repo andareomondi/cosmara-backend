@@ -8,6 +8,7 @@ urlpatterns = [
     path("cars/", include("apps.cars.urls")),
     path("reviews/", include("apps.reviews.urls")),
     path("bookings/", include("apps.bookings.urls")),
+    path("payments/", include("apps.payments.urls")),
     path("airport/", include("apps.airport.urls")),
     path("weddings/", include("apps.weddings.urls")),
     path("tours/", include("apps.tours.urls")),
@@ -17,6 +18,6 @@ urlpatterns = [
     path("support/", include("apps.support.urls")),
     path("contact/", include("apps.support.contact_urls")),
     path("storage/", include("apps.storage.urls")),
-    path("webhooks/", include("apps.payments.urls")),
+    path("webhooks/", include("apps.payments.webhook_urls")),
     path("staff/", include("apps.core.staff_urls")),
 ]

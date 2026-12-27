@@ -1,3 +1,14 @@
+# Cosmara backend architecture
+
+> **Revision (2026-12-27): implementation notes.** Where this document and the code differ, the code is the source of truth. Changes made while building:
+>
+> - **Payments: Paystack only.** The live app's payment code (`lib/paystack.ts`, `lib/payments.ts`) initiates only Paystack checkouts, including mobile money via the `mobile_money` channel. The M-Pesa Daraja client described in section 13.1 was therefore not built. Decide whether M-Pesa Daraja is still needed before cutover.
+> - **Data model matches the live Supabase schema** (table and column names, status values and check constraints). Money is whole KES.
+> - **Fixes to live behaviour** (intentional, flagged for sign-off): the facilitator fee path now completes the return and frees the car, as `processCarReturn` does; tours and other payments are payable only by their owner (or a super admin); gallery writes use an explicit field list instead of accepting any client field; booking payments only move a booking forward from `pending` or `failed`; partner photos are uploaded to a private prefix and moved to public storage on approval.
+> - **Car rating** is recalculated in application code when a review is approved, replacing the database trigger.
+> - **Partner submit and approve rules** are implemented in Python (`apps/partners/services.py`), replacing the SQL functions `submit_partner_application` and `review_partner_application`.
+> - **API docs:** Swagger UI at `/api/docs/`, ReDoc at `/api/redoc/`, raw schema at `/api/schema/`. Staff only, unless `API_DOCS_PUBLIC=true`.
+
 # Cosmara Backend: Architecture Design
 
 Status: draft for review. Nothing here is built yet.

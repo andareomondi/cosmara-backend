@@ -7,5 +7,4 @@ urlpatterns = [
     path("mine/", views.MyPickupsView.as_view()),
     path("", views.PickupCreateView.as_view()),
     path("<uuid:pk>/pay/", views.PickupPayView.as_view()),
-    path("<uuid:pk>/cancel/", views.PickupCancelView.as_view()),
 ]

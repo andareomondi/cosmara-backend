@@ -1,5 +1,7 @@
 from django.conf import settings
-from rest_framework import status
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -51,6 +53,7 @@ class SignupView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @extend_schema(request=SignupSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         serializer = SignupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -62,6 +65,7 @@ class VerifyEmailView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         serializer = TokenSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -73,6 +77,7 @@ class LoginView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @extend_schema(request=LoginSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -88,6 +93,7 @@ class GoogleLoginView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @extend_schema(request=GoogleSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         serializer = GoogleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -101,6 +107,7 @@ class RefreshView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         raw = request.COOKIES.get(settings.REFRESH_COOKIE, "")
         if not raw:
@@ -113,6 +120,7 @@ class RefreshView(APIView):
 class LogoutView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         services.logout(request.COOKIES.get(settings.REFRESH_COOKIE, ""))
         return clear_session_cookies(Response(status=status.HTTP_204_NO_CONTENT))
@@ -122,6 +130,7 @@ class PasswordResetRequestView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         email = str(request.data.get("email", ""))
         if email:
@@ -133,6 +142,7 @@ class PasswordResetConfirmView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @extend_schema(request=PasswordResetConfirmSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -143,9 +153,11 @@ class PasswordResetConfirmView(APIView):
 class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=MeSerializer)
     def get(self, request):
         return Response(MeSerializer(request.user).data)
 
+    @extend_schema(request=MeSerializer, responses=MeSerializer)
     def patch(self, request):
         serializer = MeSerializer(request.user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -156,6 +168,7 @@ class MeView(APIView):
 class UserRoleView(APIView):
     permission_classes = [IsSuperAdmin]
 
+    @extend_schema(request=RoleSerializer, responses=MeSerializer)
     def patch(self, request, user_id):
         user = User.objects.filter(pk=user_id).first()
         if user is None:
@@ -164,3 +177,20 @@ class UserRoleView(APIView):
         serializer.is_valid(raise_exception=True)
         services.change_role(request.user, user, serializer.validated_data["role"])
         return Response(MeSerializer(user).data)
+
+
+class StaffUserListView(generics.ListAPIView):
+    """Every account, newest first. Super admins only. Filter with ?q= (name or email) or ?role=."""
+
+    permission_classes = [IsSuperAdmin]
+    serializer_class = MeSerializer
+
+    def get_queryset(self):
+        from django.db.models import Q
+
+        qs = User.objects.all()
+        if q := self.request.query_params.get("q"):
+            qs = qs.filter(Q(email__icontains=q) | Q(full_name__icontains=q))
+        if role := self.request.query_params.get("role"):
+            qs = qs.filter(role=role)
+        return qs

@@ -1,11 +1,17 @@
-from rest_framework import serializers
+from decimal import Decimal
+
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import generics, serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.cars.models import Car
+from apps.cars.serializers import PublicCarSerializer
 from apps.core.exceptions import BusinessError
-from apps.core.permissions import IsPartner, IsStaff, IsSuperAdmin
+from apps.core.permissions import IsPartner, IsSuperAdmin
 from apps.partners import services
 from apps.partners.models import PartnerApplication, PartnerCarSubmission
 from apps.storage.services import (
@@ -18,9 +24,9 @@ from apps.storage.services import (
 class CarSubmissionSerializer(serializers.ModelSerializer):
     class Meta:
         model = PartnerCarSubmission
-        fields = ["id", "manufacturer", "model", "year", "car_type", "transmission", "fuel", "seats",
-                  "payout_per_day", "photo_keys"]
-        read_only_fields = ["id", "photo_keys"]
+        fields = ["id", "position", "manufacturer", "model", "year", "type", "transmission", "fuel", "seats",
+                  "payout_per_day", "fuel_consumption", "features", "description", "images", "approved_car"]
+        read_only_fields = ["id", "images", "approved_car"]
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
@@ -28,134 +34,195 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PartnerApplication
-        fields = ["id", "status", "first_name", "last_name", "date_of_birth", "phone", "email", "car_count",
-                  "agreed_to_review", "submitted_at", "review_notes", "cars"]
-        read_only_fields = ["id", "status", "submitted_at", "review_notes"]
+        fields = ["id", "status", "current_step", "first_name", "last_name", "date_of_birth", "phone", "email",
+                  "car_count", "agreed_to_review", "submitted_at", "reviewed_at", "review_notes", "cars"]
+        read_only_fields = ["id", "status", "current_step", "email", "agreed_to_review", "submitted_at",
+                            "reviewed_at", "review_notes", "cars"]
 
 
-def _own_application(user):
-    app, _ = PartnerApplication.objects.get_or_create(user=user, status="draft")
-    return app
+class PersonalSerializer(serializers.Serializer):
+    first_name = serializers.CharField(max_length=80)
+    last_name = serializers.CharField(max_length=80)
+    date_of_birth = serializers.DateField()
+    phone = serializers.CharField(max_length=20)
+    car_count = serializers.IntegerField(min_value=1, max_value=10)
+
+
+class CarDetailsSerializer(serializers.Serializer):
+    manufacturer = serializers.CharField(max_length=60)
+    model = serializers.CharField(max_length=60)
+    year = serializers.IntegerField(min_value=1980, max_value=2100)
+    type = serializers.ChoiceField(choices=PartnerCarSubmission.TYPES)
+    transmission = serializers.ChoiceField(choices=["manual", "automatic"])
+    fuel = serializers.ChoiceField(choices=["petrol", "diesel", "hybrid", "electric"])
+    seats = serializers.IntegerField(min_value=1, max_value=60)
+    payout_per_day = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.01"))
+    fuel_consumption = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    features = serializers.ListField(child=serializers.CharField(max_length=80), required=False, default=list)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class PhotoPresignSerializer(serializers.Serializer):
+    content_type = serializers.CharField()
+    size = serializers.IntegerField(min_value=1)
+
+
+class PhotoConfirmSerializer(serializers.Serializer):
+    key = serializers.CharField()
 
 
 class MyApplicationView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=ApplicationSerializer(allow_null=True))
     def get(self, request):
         app = PartnerApplication.objects.filter(user=request.user).order_by("-created_at").first()
-        if app is None:
-            return Response(None)
-        return Response(ApplicationSerializer(app).data)
-
-    def patch(self, request):
-        app = _own_application(request.user)
-        if app.status != "draft":
-            raise BusinessError("This application has already been submitted.", code="invalid_state")
-        s = ApplicationSerializer(app, data=request.data, partial=True)
-        s.is_valid(raise_exception=True)
-        s.save()
-        return Response(ApplicationSerializer(app).data)
+        return Response(ApplicationSerializer(app).data if app else None)
 
 
-class MyApplicationCarsView(APIView):
-    """Replace the draft's car list in one call. Photos are added through the presign endpoint."""
+class MyPersonalView(APIView):
+    """Step 1: personal details. Creates the draft application."""
+
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(request=PersonalSerializer, responses=ApplicationSerializer)
     def put(self, request):
-        app = _own_application(request.user)
-        if app.status != "draft":
-            raise BusinessError("This application has already been submitted.", code="invalid_state")
-        s = CarSubmissionSerializer(data=request.data.get("cars", []), many=True)
+        s = PersonalSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        app.cars.all().delete()
-        for item in s.validated_data:
-            PartnerCarSubmission.objects.create(application=app, **item)
+        d = s.validated_data
+        app = services.save_personal(request.user, d["first_name"], d["last_name"], d["date_of_birth"],
+                                     d["phone"], d["car_count"])
         return Response(ApplicationSerializer(app).data)
 
 
-class MyApplicationCarPhotoView(APIView):
-    """Presign a private upload, then confirm it and attach it to a car submission."""
+class MyCarView(APIView):
+    """Step 2: one car's details, by position (1 to car_count)."""
+
     permission_classes = [IsAuthenticated]
 
-    def post(self, request, car_id):
-        app = _own_application(request.user)
-        if app.status != "draft":
-            raise BusinessError("This application has already been submitted.", code="invalid_state")
-        car = PartnerCarSubmission.objects.filter(pk=car_id, application=app).first()
-        if car is None:
-            raise BusinessError("Car not found.", code="not_found")
-        if request.data.get("key"):
-            key = request.data["key"]
-            if not key.startswith(PARTNER_PRIVATE_PREFIX + "/"):
-                raise BusinessError("Invalid upload key.", code="invalid_key")
+    @extend_schema(request=CarDetailsSerializer, responses=CarSubmissionSerializer)
+    def put(self, request, position):
+        s = CarDetailsSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        car = services.save_car(request.user, position, s.validated_data)
+        return Response(CarSubmissionSerializer(car).data)
+
+
+class MyCarPhotoPresignView(APIView):
+    """Step 2: get a one-time upload URL for a car photo. Upload the file to it, then confirm the key."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=PhotoPresignSerializer)
+    @extend_schema(request=PhotoPresignSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, position):
+        s = PhotoPresignSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        return Response(presign_private_upload(s.validated_data["content_type"], s.validated_data["size"]))
+
+
+class MyCarPhotosView(APIView):
+    """Step 2: replace the photo list for a car with confirmed upload keys."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses=CarSubmissionSerializer)
+    def put(self, request, position):
+        keys = request.data.get("keys", [])
+        if not isinstance(keys, list):
+            raise BusinessError("Send a list of photo keys.", code="invalid")
+        for key in keys:
+            if not str(key).startswith(PARTNER_PRIVATE_PREFIX + "/"):
+                raise BusinessError("Upload photos through the photo upload step.", code="invalid_photo")
             confirm_upload(key)
-            car.photo_keys = [*car.photo_keys, key]
-            car.save(update_fields=["photo_keys", "updated_at"])
-            return Response(CarSubmissionSerializer(car).data)
-        try:
-            size = int(request.data.get("size", 0))
-        except (TypeError, ValueError):
-            raise BusinessError("Invalid file size.", code="invalid_image")
-        return Response(presign_private_upload(request.data.get("content_type", ""), size))
+        car = services.save_car_photos(request.user, position, keys)
+        return Response(CarSubmissionSerializer(car).data)
 
 
-class MyApplicationSubmitView(APIView):
+class MyStepView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(request=None, responses=ApplicationSerializer)
+    def put(self, request, step):
+        if step not in (1, 2, 3):
+            raise BusinessError("Step must be 1, 2 or 3.", code="invalid_step")
+        return Response(ApplicationSerializer(services.set_step(request.user, step)).data)
+
+
+class MySubmitView(APIView):
+    """Step 3: submit for review. Nothing is listed until an admin approves it."""
+
+    permission_classes = [IsAuthenticated]
+
+    class _Serializer(serializers.Serializer):
+        agreed = serializers.BooleanField()
+
+    @extend_schema(request=_Serializer, responses=ApplicationSerializer)
     def post(self, request):
-        app = _own_application(request.user)
-        services.submit(app)
+        s = self._Serializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        app = services.submit(request.user, s.validated_data["agreed"])
         return Response(ApplicationSerializer(app).data)
 
 
-class StaffApplicationListView(APIView):
-    permission_classes = [IsStaff]
-
-    def get(self, request):
-        apps = PartnerApplication.objects.prefetch_related("cars").filter(status="submitted")
-        return Response(ApplicationSerializer(apps, many=True).data)
-
-
-class StaffApplicationApproveView(APIView):
-    permission_classes = [IsSuperAdmin]
-
-    def post(self, request, pk):
-        app = PartnerApplication.objects.filter(pk=pk).first()
-        if app is None:
-            raise BusinessError("Application not found.", code="not_found")
-        prices = {str(k): int(v) for k, v in (request.data.get("prices") or {}).items()}
-        app = services.approve(request.user, app, prices)
-        return Response(ApplicationSerializer(app).data)
-
-
-class StaffApplicationRejectView(APIView):
-    permission_classes = [IsSuperAdmin]
-
-    def post(self, request, pk):
-        app = PartnerApplication.objects.filter(pk=pk).first()
-        if app is None:
-            raise BusinessError("Application not found.", code="not_found")
-        app = services.reject(request.user, app, request.data.get("notes", ""))
-        return Response(ApplicationSerializer(app).data)
-
-
-class PartnerCarsView(APIView):
+class PartnerCarsView(generics.ListAPIView):
     permission_classes = [IsPartner]
+    serializer_class = PublicCarSerializer
+    pagination_class = None
 
-    def get(self, request):
-        cars = Car.objects.filter(partner=request.user).values(
-            "id", "name", "model", "year", "partner_payout_per_day", "available")
-        return Response(list(cars))
+    def get_queryset(self):
+        return Car.objects.filter(partner=self.request.user)
 
 
 class PartnerBookingsView(APIView):
+    """Bookings on the partner's cars. Renter name, phone and email are never included."""
+
     permission_classes = [IsPartner]
 
+    @extend_schema(responses=None)
     def get(self, request):
         from apps.bookings.models import Booking
 
         rows = (Booking.objects.filter(car__partner=request.user)
                 .exclude(status__in=["cancelled", "failed"])
-                .values("car_id", "pickup_at", "return_at", "status")
-                .order_by("pickup_at"))
+                .values("car_id", "car__name", "car__model", "pickup_date", "return_date", "status", "days")
+                .order_by("pickup_date"))
         return Response(list(rows))
+
+
+class StaffApplicationListView(generics.ListAPIView):
+    permission_classes = [IsSuperAdmin]
+    serializer_class = ApplicationSerializer
+
+    def get_queryset(self):
+        return PartnerApplication.objects.prefetch_related("cars").exclude(status="draft")
+
+
+class StaffApplicationApproveView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    class _Serializer(serializers.Serializer):
+        prices = serializers.DictField(child=serializers.DecimalField(max_digits=10, decimal_places=2),
+                                       required=False, default=dict)
+
+    @extend_schema(request=_Serializer, responses=ApplicationSerializer)
+    def post(self, request, pk):
+        s = self._Serializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        app = get_object_or_404(PartnerApplication, pk=pk)
+        app, listed = services.approve(request.user, app, s.validated_data["prices"])
+        return Response({"application": ApplicationSerializer(app).data, "cars_listed": listed})
+
+
+class StaffApplicationRejectView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    class _Serializer(serializers.Serializer):
+        notes = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+
+    @extend_schema(request=_Serializer, responses=ApplicationSerializer)
+    def post(self, request, pk):
+        s = self._Serializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        app = get_object_or_404(PartnerApplication, pk=pk)
+        return Response(ApplicationSerializer(services.reject(request.user, app, s.validated_data["notes"])).data)

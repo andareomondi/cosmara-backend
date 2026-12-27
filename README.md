@@ -16,6 +16,35 @@ python manage.py runserver
 
 Tests use `cosmara_test` (`DATABASE_URL=postgres://postgres:postgres@localhost:5432/cosmara_test pytest`). Local runs use the in-memory storage backend unless `STORAGE_BACKEND=r2` is set.
 
+## API documentation and testing
+
+- Swagger UI: `/api/docs/` (interactive, try any endpoint)
+- ReDoc: `/api/redoc/`
+- OpenAPI schema: `/api/schema/`
+
+The docs are restricted to super admins, because they expose every route. Set `API_DOCS_PUBLIC=true` to open them to everyone (not recommended in production).
+
+To try authenticated endpoints in Swagger UI: call `POST /api/v1/auth/login/`, then copy the value of the `cosmara_csrf` cookie into the `X-CSRF-Token` field on write operations. Browsers send the other cookies automatically.
+
+Paystack's callback and webhook endpoints are omitted from the docs because only Paystack calls them.
+
+## Feature map
+
+| Area | Public | Signed in | Staff (`/api/v1/staff/...`) |
+| --- | --- | --- | --- |
+| Auth | signup, verify, login, Google, refresh, password reset | logout, `me` | user list, change role (super admin) |
+| Cars | browse, detail, availability | | create, edit, delete, availability (super admin) |
+| Bookings | | create, mine, detail, pay, cancel, restore | list, detail, status, admin create, return, return fee charge |
+| Payments | | status, resend | Paystack callback and webhook (server-side) |
+| Reviews | recent, per car | submit, reviewable bookings | pending list, moderate |
+| Airport | rates | request, mine, pay | list, status, rates |
+| Weddings | submit enquiry | mine, cancel, pay | list, detail, contacted, quote, close, notes |
+| Tours | list | request, my requests, pay | tours, requests, details, status |
+| Shop | products, cart lines | place order, orders, pay, return | products, settings, orders, steps, returns |
+| Partners | | application, cars, photos, submit, bookings | applications, approve, reject |
+| Gallery | list | | create, edit, delete |
+| Support | contact form (public) | | messages |
+
 ## Layout
 
 - `config/`: settings, root URLs (`api_urls.py` maps every app under `/api/v1/`).

@@ -3,6 +3,6 @@ from django.urls import path
 from apps.reviews import views
 
 urlpatterns = [
-    path("", views.StaffReviewListView.as_view()),
-    path("<uuid:pk>/", views.StaffReviewModerateView.as_view()),
+    path("pending/", views.StaffPendingReviewsView.as_view()),
+    path("<uuid:pk>/moderate/", views.StaffReviewModerateView.as_view()),
 ]

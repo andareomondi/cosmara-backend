@@ -4,31 +4,38 @@ from django.db import models
 
 from apps.core.models import TimeStampedModel
 
+PAYMENT_KINDS = ["booking", "airport", "wedding", "tour", "facilitator", "shop"]
+
+
+class PaymentQuerySet(models.QuerySet):
+    def paid_for(self, target):
+        ct = ContentType.objects.get_for_model(target)
+        return self.filter(content_type=ct, object_id=target.pk, status="paid").exists()
+
 
 class Payment(TimeStampedModel):
-    """One charge against any payable record: a booking, airport pickup, wedding quote, tour or shop order.
+    """One Paystack checkout against a payable record. Settled from Paystack's verified result only."""
 
-    Replaces the mpesa_* and paystack columns that were copied across five tables.
-    """
-
-    PROVIDERS = [("mpesa", "M-Pesa"), ("paystack", "Paystack")]
     STATUS = [("pending", "Pending"), ("paid", "Paid"), ("failed", "Failed"), ("refunded", "Refunded")]
 
     content_type = models.ForeignKey(ContentType, on_delete=models.PROTECT)
     object_id = models.UUIDField()
     target = GenericForeignKey("content_type", "object_id")
-    purpose = models.CharField(max_length=20)
-    provider = models.CharField(max_length=10, choices=PROVIDERS)
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    kind = models.CharField(max_length=20, choices=[(k, k) for k in PAYMENT_KINDS])
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default="KES")
     status = models.CharField(max_length=10, choices=STATUS, default="pending", db_index=True)
-    provider_reference = models.CharField(max_length=120, unique=True, null=True, blank=True)
-    receipt_number = models.CharField(max_length=60, blank=True)
+    reference = models.CharField(max_length=120, unique=True)
+    access_code = models.CharField(max_length=120, blank=True)
+    authorization_url = models.URLField(max_length=500, blank=True)
     payer_phone = models.CharField(max_length=20, blank=True)
+    created_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="payments_started")
+    receipt_number = models.CharField(max_length=80, blank=True)
     failure_reason = models.TextField(blank=True)
-    push_attempts = models.PositiveSmallIntegerField(default=0)
-    last_push_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
+
+    objects = PaymentQuerySet.as_manager()
 
     class Meta:
         indexes = [models.Index(fields=["content_type", "object_id"])]
@@ -36,10 +43,10 @@ class Payment(TimeStampedModel):
 
 
 class PaymentEvent(models.Model):
-    """Raw provider callbacks, stored before we act on them. Makes webhooks replayable and idempotent."""
+    """Raw Paystack webhooks, stored before we act on them. Makes webhooks replayable and idempotent."""
 
     id = models.BigAutoField(primary_key=True)
-    provider = models.CharField(max_length=10)
+    provider = models.CharField(max_length=10, default="paystack")
     external_id = models.CharField(max_length=160)
     payload = models.JSONField()
     received_at = models.DateTimeField(auto_now_add=True)
