@@ -6,6 +6,7 @@ urlpatterns = [
     path("me/", views.MeView.as_view()),
     path("signup/", views.SignupView.as_view()),
     path("verify-email/", views.VerifyEmailView.as_view()),
+    path("verify-email/resend/", views.ResendVerificationView.as_view()),
     path("login/", views.LoginView.as_view()),
     path("google/", views.GoogleLoginView.as_view()),
     path("refresh/", views.RefreshView.as_view()),

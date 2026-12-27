@@ -201,3 +201,10 @@ def change_role(actor, user, role):
         user.save(update_fields=["role", "updated_at"])
         record("user.role_changed", "user", user.id, actor=actor, previous=previous, role=role)
     return user
+
+
+def resend_verification(email):
+    """Send a fresh verification link to an unverified account. Silent for unknown or verified emails."""
+    user = User.objects.filter(email=email.strip().lower(), is_active=True).first()
+    if user is not None and user.email_verified_at is None:
+        send_verification_email(user)

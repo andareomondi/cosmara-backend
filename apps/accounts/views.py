@@ -73,6 +73,18 @@ class VerifyEmailView(APIView):
         return Response({"detail": "Email verified."})
 
 
+class ResendVerificationView(APIView):
+    permission_classes = [AllowAny]
+    throttle_scope = "auth"
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        email = str(request.data.get("email", ""))
+        if email:
+            services.resend_verification(email)
+        return Response({"detail": "If that account is waiting for verification, a new link is on its way."})
+
+
 class LoginView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"

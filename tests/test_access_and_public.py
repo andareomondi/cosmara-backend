@@ -63,3 +63,9 @@ def test_unverified_user_cannot_sign_in(api, make_user):
     res = api.post("/api/v1/auth/login/", {"email": "new@example.com", "password": "StrongPass!234"}, format="json")
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "email_not_verified"
+
+
+@pytest.mark.django_db
+def test_resend_verification_is_silent_for_unknown_email(api):
+    res = api.post("/api/v1/auth/verify-email/resend/", {"email": "nobody@example.com"}, format="json")
+    assert res.status_code == 200
