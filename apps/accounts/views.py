@@ -84,6 +84,8 @@ class LoginView(APIView):
         user = services.authenticate(**serializer.validated_data)
         if user is None:
             raise BusinessError("Email or password is incorrect.", code="invalid_credentials")
+        if user.email_verified_at is None:
+            raise BusinessError("Please verify your email before signing in.", code="email_not_verified")
         access, refresh = services.issue_session(user)
         response = Response(MeSerializer(user).data)
         return set_session_cookies(response, access, refresh)

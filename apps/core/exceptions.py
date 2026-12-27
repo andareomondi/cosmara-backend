@@ -30,7 +30,8 @@ def exception_handler(exc, context):
     else:
         detail = data.get("detail", "Request failed.") if isinstance(data, dict) else "Request failed."
         message = str(detail)
-        code = str(getattr(exc, "default_code", None) or getattr(exc, "code", None) or "error")
+        raised = exc.get_codes() if isinstance(getattr(exc, "detail", None), str) else None
+        code = str(raised or getattr(exc, "default_code", None) or "error")
         if isinstance(exc, BusinessError):
             fields = exc.fields
     response.data = {"error": {"code": code, "message": message, "fields": fields}}

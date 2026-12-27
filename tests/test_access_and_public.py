@@ -53,3 +53,13 @@ def test_contact_honeypot_stores_nothing(api):
                                          "website": "http://spam"}, format="json")
     assert trap.status_code == 201
     assert SupportRequest.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_unverified_user_cannot_sign_in(api, make_user):
+    user = make_user("new@example.com")
+    user.email_verified_at = None
+    user.save(update_fields=["email_verified_at"])
+    res = api.post("/api/v1/auth/login/", {"email": "new@example.com", "password": "StrongPass!234"}, format="json")
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "email_not_verified"
