@@ -19,6 +19,7 @@ from apps.accounts.serializers import (
 )
 from apps.core.exceptions import BusinessError
 from apps.core.permissions import IsSuperAdmin
+from apps.support import services as support_services
 
 GENERIC_SIGNUP = {"detail": "Check your email to finish creating your account."}
 
@@ -57,6 +58,7 @@ class SignupView(APIView):
     def post(self, request):
         serializer = SignupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        support_services.verify_turnstile(request.data.get("captcha_token", ""), request.META.get("REMOTE_ADDR"))
         services.signup(**serializer.validated_data)
         return Response(GENERIC_SIGNUP, status=status.HTTP_202_ACCEPTED)
 
@@ -79,6 +81,7 @@ class ResendVerificationView(APIView):
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
+        support_services.verify_turnstile(request.data.get("captcha_token", ""), request.META.get("REMOTE_ADDR"))
         email = str(request.data.get("email", ""))
         if email:
             services.resend_verification(email)
@@ -93,6 +96,7 @@ class LoginView(APIView):
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        support_services.verify_turnstile(request.data.get("captcha_token", ""), request.META.get("REMOTE_ADDR"))
         user = services.authenticate(**serializer.validated_data)
         if user is None:
             raise BusinessError("Email or password is incorrect.", code="invalid_credentials")
@@ -146,6 +150,7 @@ class PasswordResetRequestView(APIView):
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request):
+        support_services.verify_turnstile(request.data.get("captcha_token", ""), request.META.get("REMOTE_ADDR"))
         email = str(request.data.get("email", ""))
         if email:
             services.request_password_reset(email)
