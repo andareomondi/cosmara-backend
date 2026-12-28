@@ -19,8 +19,13 @@ class ReviewSerializer(serializers.ModelSerializer):
 
 
 class StaffReviewSerializer(ReviewSerializer):
+    car_name = serializers.SerializerMethodField()
+
     class Meta(ReviewSerializer.Meta):
-        fields = ReviewSerializer.Meta.fields + ["customer"]
+        fields = ReviewSerializer.Meta.fields + ["customer", "car_name"]
+
+    def get_car_name(self, obj):
+        return f"{obj.car.name} {obj.car.model}".strip() if obj.car_id else "Unknown car"
 
 
 class ReviewCreateSerializer(serializers.Serializer):
