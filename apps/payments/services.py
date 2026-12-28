@@ -49,6 +49,7 @@ def _state(payment):
         "amount": int(payment.amount),
         "authorization_url": payment.authorization_url or None,
         "receipt_number": payment.receipt_number or None,
+        "failure_reason": payment.failure_reason or None,
     }
 
 
