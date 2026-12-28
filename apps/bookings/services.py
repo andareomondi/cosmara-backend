@@ -162,14 +162,16 @@ def admin_create_booking(actor, car, customer, pickup, return_, pickup_location,
             booking = Booking.objects.create(
                 car=car, customer=customer, pickup_date=pickup, return_date=return_,
                 pickup_location=pickup_location, return_location=return_location, total_price=total_price,
-                status="confirmed", days=rental_days(pickup, return_), insurance=insurance,
-                additional_features=additional_features or [], pay_now=False,
+                status="pending", days=rental_days(pickup, return_), insurance=insurance,
+                additional_features=additional_features or [], pay_now=True,
             )
             record("booking.admin_created", "booking", booking.id, actor=actor)
     except IntegrityError:
         raise BusinessError("That car is already booked for these dates.", code="car_booked")
-    notify_change(booking, key=f"admin-booking:{booking.id}", event="Booking confirmed",
-                  subject="Your booking is confirmed", message="A team member confirmed your booking.")
+    # Stays pending until the Paystack payment clears; the payment path then confirms it.
+    notify_change(booking, key=f"admin-booking:{booking.id}", event="Booking received",
+                  subject="We have received your booking",
+                  message="Complete your payment to confirm your booking.")
     return booking
 
 

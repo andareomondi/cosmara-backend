@@ -85,3 +85,16 @@ def test_expiry_only_touches_pay_now_bookings_past_the_window(customer, make_car
     booking.refresh_from_db()
     assert booking.status == "failed"
     assert booking.payment_failure_reason == "Payment was never received."
+
+
+@pytest.mark.django_db
+def test_admin_created_booking_waits_for_payment(customer, make_car, window, super_admin, fake_paystack):
+    from apps.payments import services as payments
+
+    car = make_car()
+    booking = services.admin_create_booking(super_admin, car, customer, *window, "A", "B", Decimal("10000"))
+    assert booking.status == "pending"
+    assert booking.pay_now is True
+    state = payments.initiate(super_admin, "booking", booking.pk)
+    assert state["authorization_url"].startswith("https://paystack.test/")
+    assert fake_paystack["initialize"][-1]["amount"] == Decimal("10000")
