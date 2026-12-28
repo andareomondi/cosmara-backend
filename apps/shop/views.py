@@ -34,7 +34,7 @@ class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = ShopProduct
         fields = ["id", "slug", "name", "description", "photo_url", "photos", "category", "lead_time_days",
-                  "active", "options"]
+                  "active", "options", "created_at"]
         read_only_fields = ["id"]
 
     def get_options(self, obj):
