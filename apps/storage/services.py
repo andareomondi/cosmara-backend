@@ -38,6 +38,11 @@ def confirm_upload(key):
     return {"key": key, "public_url": backend().public_url(key)}
 
 
+def read_url(key):
+    """A short-lived link to a private object, for partners and staff reviewing it."""
+    return backend().presign_get(key)
+
+
 def promote_to_public(private_key, prefix):
     """Copy a private partner photo into a public folder, then delete the private copy."""
     _check_prefix(prefix)

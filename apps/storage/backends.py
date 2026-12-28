@@ -8,6 +8,7 @@ from django.conf import settings
 ALLOWED_IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 UPLOAD_URL_TTL = 300
+READ_URL_TTL = 900
 
 
 class R2Backend:
@@ -29,6 +30,11 @@ class R2Backend:
             Params={"Bucket": self.cfg["BUCKET"], "Key": key, "ContentType": content_type,
                     "ContentLength": size},
             ExpiresIn=UPLOAD_URL_TTL,
+        )
+
+    def presign_get(self, key, ttl=READ_URL_TTL):
+        return self.client.generate_presigned_url(
+            "get_object", Params={"Bucket": self.cfg["BUCKET"], "Key": key}, ExpiresIn=ttl,
         )
 
     def head(self, key):
@@ -63,6 +69,9 @@ class MemoryBackend:
     def upload(self, key, content_type, size):
         """Test helper: pretend the client uploaded the file."""
         self.objects[key] = {"size": size, "content_type": content_type}
+
+    def presign_get(self, key, ttl=READ_URL_TTL):
+        return f"memory://read/{key}"
 
     def head(self, key):
         return self.objects.get(key)

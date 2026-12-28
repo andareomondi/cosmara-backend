@@ -18,26 +18,38 @@ from apps.storage.services import (
     PARTNER_PRIVATE_PREFIX,
     confirm_upload,
     presign_private_upload,
+    read_url,
 )
 
 
 class CarSubmissionSerializer(serializers.ModelSerializer):
+    application_id = serializers.UUIDField(read_only=True)
+    approved_car_id = serializers.UUIDField(read_only=True)
+    image_urls = serializers.SerializerMethodField()
+
     class Meta:
         model = PartnerCarSubmission
-        fields = ["id", "position", "manufacturer", "model", "year", "type", "transmission", "fuel", "seats",
-                  "payout_per_day", "fuel_consumption", "features", "description", "images", "approved_car"]
-        read_only_fields = ["id", "images", "approved_car"]
+        fields = ["id", "application_id", "position", "manufacturer", "model", "year", "type", "transmission", "fuel",
+                  "seats", "payout_per_day", "fuel_consumption", "features", "description", "images", "image_urls",
+                  "approved_car_id"]
+        read_only_fields = ["id", "images", "image_urls"]
+
+    def get_image_urls(self, obj):
+        # Photos are stored privately. Each link expires, so reviewers always get a fresh one.
+        return [read_url(key) for key in obj.images]
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
     cars = CarSubmissionSerializer(many=True, read_only=True)
+    profile_id = serializers.UUIDField(source="user_id", read_only=True)
 
     class Meta:
         model = PartnerApplication
-        fields = ["id", "status", "current_step", "first_name", "last_name", "date_of_birth", "phone", "email",
-                  "car_count", "agreed_to_review", "submitted_at", "reviewed_at", "review_notes", "cars"]
+        fields = ["id", "profile_id", "status", "current_step", "first_name", "last_name", "date_of_birth", "phone",
+                  "email", "car_count", "agreed_to_review", "submitted_at", "reviewed_at", "review_notes",
+                  "created_at", "cars"]
         read_only_fields = ["id", "status", "current_step", "email", "agreed_to_review", "submitted_at",
-                            "reviewed_at", "review_notes", "cars"]
+                            "reviewed_at", "review_notes", "created_at", "cars"]
 
 
 class PersonalSerializer(serializers.Serializer):
@@ -165,9 +177,14 @@ class MySubmitView(APIView):
         return Response(ApplicationSerializer(app).data)
 
 
+class PartnerCarSerializer(PublicCarSerializer):
+    class Meta(PublicCarSerializer.Meta):
+        fields = PublicCarSerializer.Meta.fields + ["partner_payout_per_day"]
+
+
 class PartnerCarsView(generics.ListAPIView):
     permission_classes = [IsPartner]
-    serializer_class = PublicCarSerializer
+    serializer_class = PartnerCarSerializer
     pagination_class = None
 
     def get_queryset(self):
@@ -185,7 +202,8 @@ class PartnerBookingsView(APIView):
 
         rows = (Booking.objects.filter(car__partner=request.user)
                 .exclude(status__in=["cancelled", "failed"])
-                .values("car_id", "car__name", "car__model", "pickup_date", "return_date", "status", "days")
+                .values("id", "car_id", "car__name", "car__model", "car__partner_payout_per_day", "pickup_date",
+                        "return_date", "pickup_location", "return_location", "total_price", "status", "days")
                 .order_by("pickup_date"))
         return Response(list(rows))
 
