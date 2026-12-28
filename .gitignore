@@ -6,3 +6,6 @@ venv/
 *.sqlite3
 staticfiles/
 .pytest_cache/
+
+# Supabase export: customer data and password hashes. Never commit.
+migration/supabase-export/01*.sql
