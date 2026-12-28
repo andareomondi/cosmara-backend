@@ -65,8 +65,10 @@ class CartLinesView(APIView):
         if not isinstance(ids, list):
             raise ValidationError({"option_ids": ["Send a list of option ids."]})
         lines = services.load_cart_lines(ids)
-        return Response([{"option_id": str(o.pk), "product_id": str(o.product_id), "product_name": o.product.name,
-                          "label": o.label, "price": o.price, "photo_url": o.product.photo_url} for o in lines])
+        return Response([{"option_id": str(o.pk), "product_id": str(o.product_id), "slug": o.product.slug,
+                          "product_name": o.product.name, "option_kind": o.kind, "label": o.label,
+                          "price": o.price, "photo_url": o.product.photo_url,
+                          "lead_time_days": o.product.lead_time_days} for o in lines])
 
 
 class OrderLineSerializer(serializers.Serializer):
@@ -275,3 +277,14 @@ class StaffSettingsView(APIView):
         s.is_valid(raise_exception=True)
         s.save()
         return Response(s.data)
+
+
+class PublicSettingsView(APIView):
+    """Courier fee and pickup address, shown at checkout. Public."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        row = ShopSettings.load()
+        return Response({"courier_fee": row.courier_fee, "pickup_address": row.pickup_address or None})

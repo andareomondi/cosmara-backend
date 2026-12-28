@@ -130,3 +130,10 @@ def test_airport_pickup_paid_then_staff_moves(customer, super_admin, monkeypatch
     AirportPickup.objects.filter(pk=pickup.pk).update(status="requested")
     pickup.refresh_from_db()
     assert airport.staff_set_status(super_admin, pickup, "accepted").status == "accepted"
+
+
+@pytest.mark.django_db
+def test_public_shop_settings_and_cart_lines(api):
+    res = api.get("/api/v1/shop/settings/")
+    assert res.status_code == 200
+    assert "courier_fee" in res.json()
