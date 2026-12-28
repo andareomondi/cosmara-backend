@@ -6,8 +6,9 @@ from apps.airport.models import AirportPickup, AirportPickupRate
 class RateSerializer(serializers.ModelSerializer):
     class Meta:
         model = AirportPickupRate
-        fields = ["id", "airport_code", "airport_name", "destination", "fare_amount", "currency", "is_active"]
-        read_only_fields = ["id", "currency"]
+        fields = ["id", "airport_code", "airport_name", "destination", "fare_amount", "currency", "is_active",
+                  "created_at", "updated_at"]
+        read_only_fields = ["id", "currency", "created_at", "updated_at"]
 
     def validate_airport_code(self, value):
         import re
@@ -21,11 +22,12 @@ class RateSerializer(serializers.ModelSerializer):
 class PickupSerializer(serializers.ModelSerializer):
     class Meta:
         model = AirportPickup
-        fields = ["id", "rate", "airport_name", "destination", "fare_amount", "currency", "arrival_at",
+        fields = ["id", "rate", "airport_code", "airport_name", "destination", "fare_amount", "currency", "arrival_at",
                   "flight_number", "passenger_count", "luggage_count", "contact_phone", "customer_notes",
-                  "status", "payment_status", "payment_failure_reason", "paid_amount", "created_at"]
-        read_only_fields = ["id", "rate", "airport_name", "destination", "fare_amount", "currency", "status",
-                            "payment_status", "payment_failure_reason", "paid_amount", "created_at"]
+                  "status", "payment_status", "payment_failure_reason", "paid_amount", "created_at", "updated_at"]
+        read_only_fields = ["id", "rate", "airport_code", "airport_name", "destination", "fare_amount", "currency",
+                            "status", "payment_status", "payment_failure_reason", "paid_amount", "created_at",
+                            "updated_at"]
 
 
 class StaffPickupSerializer(PickupSerializer):
