@@ -13,11 +13,11 @@ It reaches this API over HTTPS. See "How the frontend uses this API" below.
 ```bash
 python3.13 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env            # fill in the values (see the table below)
-createdb cosmara_dev
-export DATABASE_URL=postgres://postgres:postgres@localhost:5432/cosmara_dev
+cp .env.example .env            # then edit .env (see the table below)
+set -a; . ./.env; set +a        # settings read the shell environment, not .env itself
 python manage.py migrate
-python manage.py runserver
+python manage.py createsuperuser  # creates a super_admin account
+python manage.py runserver        # http://localhost:8000
 ```
 
 Tests use a separate database:
