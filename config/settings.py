@@ -201,7 +201,6 @@ REST_FRAMEWORK = {
     # Lists return bare arrays by default, matching the frontend contract.
     # Views that need paging set pagination_class = StandardPagination explicitly.
     "DEFAULT_PAGINATION_CLASS": None,
-    "PAGE_SIZE": 20,
     "EXCEPTION_HANDLER": "apps.core.exceptions.exception_handler",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
