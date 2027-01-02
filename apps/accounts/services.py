@@ -22,6 +22,7 @@ from apps.notifications.services import queue_email
 
 VERIFY_TTL = timedelta(hours=24)
 RESET_TTL = timedelta(hours=1)
+RESET_COOLDOWN = timedelta(seconds=60)   # minimum wait between reset emails for one account
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 
 
@@ -131,6 +132,11 @@ def request_password_reset(email):
         email=email.strip().lower(), is_active=True, email_verified_at__isnull=False,
     ).first()
     if user is None:
+        return
+    # Within the cooldown the request is accepted silently: no email, same response as always.
+    if OneTimeToken.objects.filter(
+        user=user, purpose="reset_password", created_at__gt=timezone.now() - RESET_COOLDOWN,
+    ).exists():
         return
     raw = _issue_one_time_token(user, "reset_password", RESET_TTL)
     link = f"{settings.FRONTEND_URL}/auth/reset?token={raw}"
