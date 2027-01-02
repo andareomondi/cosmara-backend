@@ -62,7 +62,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 # --------------------------------------------------------------------------------------------------
 
 DJANGO_APPS = [
-    "django.contrib.admin",
+    "apps.core.admin_config.CosmaraAdminConfig",  # replaces django.contrib.admin (role-based admin site)
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

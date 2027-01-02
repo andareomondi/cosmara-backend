@@ -3,6 +3,7 @@ from django.apps import apps
 from django.contrib import admin
 from django.urls import reverse
 
+from apps.accounts.models import User
 from apps.core.models import AuditEvent
 
 
@@ -66,3 +67,29 @@ def test_car_availability_change_is_audited(api, make_user, make_car):
     assert event.actor == staff
     assert event.entity_id == str(car.pk)
     assert event.metadata == {"available": False}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role,is_staff,expected", [
+    ("customer", True, 302),        # staff flag alone grants nothing
+    ("facilitator", True, 302),     # facilitators do not get the admin
+    ("super_admin", False, 200),    # the role is what counts
+])
+def test_admin_access_follows_role(client, make_user, role, is_staff, expected):
+    user = make_user(f"{role}{is_staff}@example.com", role=role, is_staff=is_staff)
+    client.force_login(user)
+    assert client.get(reverse("admin:index")).status_code == expected
+
+
+@pytest.mark.django_db
+def test_non_superuser_admin_cannot_change_roles(make_user):
+    from django.contrib import admin as django_admin
+    from django.test import RequestFactory
+
+    from apps.accounts.admin import UserAdmin
+
+    admin_user = make_user("sa@example.com", role="super_admin", is_staff=True)
+    request = RequestFactory().get("/")
+    request.user = admin_user
+    readonly = UserAdmin(User, django_admin.site).get_readonly_fields(request)
+    assert "role" in readonly and "is_superuser" in readonly and "is_staff" in readonly

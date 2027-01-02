@@ -19,6 +19,14 @@ class UserAdmin(BaseAdmin):
         ("Dates", {"fields": ("email_verified_at", "last_login", "join_date", "created_at", "updated_at")}),
     )
     filter_horizontal = ("groups", "user_permissions")
+    ACCESS_FIELDS = ("role", "is_staff", "is_superuser", "groups", "user_permissions", "is_active")
+
+    def get_readonly_fields(self, request, obj=None):
+        base = ("last_login", "join_date", "created_at", "updated_at", "email_verified_at")
+        if request.user.is_superuser:
+            return base
+        # Only a Django superuser may change who can access the admin or what role a user holds.
+        return base + self.ACCESS_FIELDS
 
 
 @admin.register(SocialIdentity)
