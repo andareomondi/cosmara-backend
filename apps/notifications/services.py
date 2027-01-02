@@ -13,11 +13,15 @@ RETRY_MINUTES = [1, 5, 30, 120]
 
 
 def queue_email(key, to, subject, title, rows, intro=None):
-    """Queue one branded email. Safe to call twice with the same key: the second call is a no-op."""
+    """Queue one branded email and send it as soon as the surrounding transaction commits.
+
+    If the immediate send fails, the message stays queued and the timer job retries it.
+    Safe to call twice with the same key: the second call is a no-op.
+    """
     if not to:
         return None
     with transaction.atomic():
-        message, _ = EmailMessage.objects.get_or_create(
+        message, created = EmailMessage.objects.get_or_create(
             idempotency_key=key,
             defaults={
                 "to": to,
@@ -26,7 +30,16 @@ def queue_email(key, to, subject, title, rows, intro=None):
                 "text": text_version(title, rows, intro=intro),
             },
         )
+    if created:
+        transaction.on_commit(lambda: _send_now(message.pk))
     return message
+
+
+def _send_now(message_id):
+    """Send one queued message straight away. Never raises: failures stay queued for the timer."""
+    message = EmailMessage.objects.filter(pk=message_id, status="queued").first()
+    if message is not None:
+        _deliver(message)
 
 
 def notify_parties(key, event, subject, message, facts, customer=None, partner=None,
@@ -54,8 +67,32 @@ def notify_parties(key, event, subject, message, facts, customer=None, partner=N
     queue_email(f"{key}:team", settings.TEAM_INBOX, f"[Team] {subject}", f"[Team] {subject}", team_rows)
 
 
+def _deliver(message, now=None):
+    """Try to send one message. Returns True when it was sent. Updates the row either way."""
+    now = now or timezone.now()
+    message.attempts += 1
+    try:
+        provider_id = resend.send(message.to, message.subject, message.html, message.text,
+                                  message.idempotency_key)
+    except Exception as exc:  # noqa: BLE001  any send failure is retried, never raised
+        message.last_error = str(exc)[:1000]
+        if message.attempts >= MAX_ATTEMPTS:
+            message.status = "failed"
+        else:
+            delay = RETRY_MINUTES[min(message.attempts - 1, len(RETRY_MINUTES) - 1)]
+            message.next_attempt_at = now + timedelta(minutes=delay)
+        message.save()
+        return False
+    message.status = "sent"
+    message.provider_id = provider_id
+    message.sent_at = now
+    message.last_error = ""
+    message.save()
+    return True
+
+
 def send_pending(batch_size=50, now=None):
-    """Send queued emails. Returns (sent, failed) counts. Called every minute by a systemd timer."""
+    """Retry queued emails that are due. Returns (sent, failed) counts. Run by a timer every minute."""
     now = now or timezone.now()
     sent = failed = 0
     due = list(
@@ -63,23 +100,8 @@ def send_pending(batch_size=50, now=None):
         .order_by("created_at")[:batch_size]
     )
     for message in due:
-        message.attempts += 1
-        try:
-            provider_id = resend.send(message.to, message.subject, message.html, message.text,
-                                      message.idempotency_key)
-        except Exception as exc:  # noqa: BLE001  any send failure is retried, never raised
-            message.last_error = str(exc)[:1000]
-            if message.attempts >= MAX_ATTEMPTS:
-                message.status = "failed"
-                failed += 1
-            else:
-                delay = RETRY_MINUTES[min(message.attempts - 1, len(RETRY_MINUTES) - 1)]
-                message.next_attempt_at = now + timedelta(minutes=delay)
-        else:
-            message.status = "sent"
-            message.provider_id = provider_id
-            message.sent_at = now
-            message.last_error = ""
+        if _deliver(message, now=now):
             sent += 1
-        message.save()
+        elif message.status == "failed":
+            failed += 1
     return sent, failed
