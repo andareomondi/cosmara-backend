@@ -144,6 +144,7 @@ DATABASES = {
         "HOST": env_required("DB_HOST"),
         "PORT": env_required("DB_PORT"),
         "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 
@@ -254,6 +255,9 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 31536000
+    # Only enable once every subdomain of the domain is served over HTTPS.
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env("DJANGO_HSTS_INCLUDE_SUBDOMAINS", False, bool)
+    SECURE_HSTS_PRELOAD = env("DJANGO_HSTS_PRELOAD", False, bool)
 
 # --------------------------------------------------------------------------------------------------
 # Product settings (Cosmara)

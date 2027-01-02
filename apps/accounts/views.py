@@ -17,6 +17,7 @@ from apps.accounts.serializers import (
     SignupSerializer,
     TokenSerializer,
 )
+from apps.core.audit import record
 from apps.core.exceptions import BusinessError
 from apps.core.permissions import IsSuperAdmin
 from apps.support import services as support_services
@@ -181,6 +182,8 @@ class MeView(APIView):
         serializer = MeSerializer(request.user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        record("user.profile_updated", "user", request.user.pk, actor=request.user,
+               fields=sorted(serializer.validated_data))
         return Response(serializer.data)
 
 

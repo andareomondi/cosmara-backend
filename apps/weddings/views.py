@@ -5,6 +5,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.audit import record
 from apps.core.exceptions import BusinessError
 from apps.core.permissions import IsSuperAdmin
 from apps.payments import services as payments
@@ -170,4 +171,5 @@ class StaffWeddingNotesView(APIView):
             raise BusinessError("Notes are locked for this enquiry.", code="locked")
         req.admin_notes = s.validated_data["admin_notes"]
         req.save(update_fields=["admin_notes", "updated_at"])
+        record("wedding.notes_updated", "wedding_event", req.pk, actor=request.user)
         return Response(StaffWeddingSerializer(req).data)

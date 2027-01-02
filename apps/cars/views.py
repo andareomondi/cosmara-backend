@@ -15,6 +15,7 @@ from apps.cars.serializers import (
     PublicCarSerializer,
     StaffCarSerializer,
 )
+from apps.core.audit import record
 from apps.core.exceptions import BusinessError
 from apps.core.permissions import IsSuperAdmin
 from apps.notifications.services import notify_parties
@@ -77,7 +78,9 @@ class StaffCarDetailView(generics.RetrieveUpdateDestroyAPIView):
             raise BusinessError("This car has active bookings. Cancel or complete them first.", code="car_booked")
         partner = instance.partner
         label = str(instance)
+        car_id = instance.pk
         instance.delete()
+        record("car.deleted", "car", car_id, actor=self.request.user, name=label)
         if partner:
             notify_parties(
                 key=f"car-removed:{label}:{partner.id}", event="Car removed from listings",
@@ -98,6 +101,7 @@ class StaffCarAvailabilityView(APIView):
         s.is_valid(raise_exception=True)
         car.available = s.validated_data["available"]
         car.save(update_fields=["available", "updated_at"])
+        record("car.availability_changed", "car", car.pk, actor=request.user, available=car.available)
         if car.partner:
             state = "available" if car.available else "unavailable"
             notify_parties(

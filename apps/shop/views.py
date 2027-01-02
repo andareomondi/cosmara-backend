@@ -11,6 +11,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.audit import record
 from apps.core.exceptions import BusinessError
 from apps.core.permissions import IsStaff, IsSuperAdmin
 from apps.payments import services as payments
@@ -235,6 +236,8 @@ class StaffProductListCreateView(APIView):
                         setattr(product, k, v)
                     product.slug = slug
                     product.save()
+                record("shop.product_saved", "shop_product", product.pk, actor=request.user,
+                       slug=slug, fields=sorted(fields))
                 keep = []
                 for i, o in enumerate(options):
                     obj, _ = ShopProductOption.objects.update_or_create(
@@ -276,6 +279,8 @@ class StaffSettingsView(APIView):
         s = self._Serializer(settings_row, data=request.data, partial=True)
         s.is_valid(raise_exception=True)
         s.save()
+        record("shop.settings_updated", "shop_settings", settings_row.pk, actor=request.user,
+               fields=sorted(s.validated_data))
         return Response(s.data)
 
 
