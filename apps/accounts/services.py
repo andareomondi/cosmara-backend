@@ -125,7 +125,11 @@ def logout(raw_refresh):
 
 
 def request_password_reset(email):
-    user = User.objects.filter(email=email.strip().lower(), is_active=True).first()
+    # Only verified accounts can reset by email. This stops reset emails going to addresses
+    # that were typed in but never confirmed, and keeps bounces and spam complaints down.
+    user = User.objects.filter(
+        email=email.strip().lower(), is_active=True, email_verified_at__isnull=False,
+    ).first()
     if user is None:
         return
     raw = _issue_one_time_token(user, "reset_password", RESET_TTL)
