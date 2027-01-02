@@ -81,7 +81,7 @@ def test_every_staff_view_is_classified():
 
 
 def test_classified_views_match_their_declared_permissions():
-    for path, cls in ENDPOINTS:
+    for _path, cls in ENDPOINTS:
         if cls.__name__ in SUPER_ADMIN_VIEWS:
             assert any(p is IsSuperAdmin for p in cls.permission_classes), cls.__name__
         if cls.__name__ in FACILITATOR_VIEWS:
