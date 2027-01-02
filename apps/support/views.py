@@ -4,7 +4,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.core.permissions import IsStaff
+from apps.core.permissions import IsSuperAdmin
 from apps.support import services
 from apps.support.models import SupportRequest
 
@@ -40,7 +40,8 @@ class ContactView(APIView):
 
 
 class StaffSupportListView(generics.ListAPIView):
-    permission_classes = [IsStaff]
+    # Contact messages are super-admin only (matches the previous Supabase policy).
+    permission_classes = [IsSuperAdmin]
 
     class _Serializer(serializers.ModelSerializer):
         class Meta:

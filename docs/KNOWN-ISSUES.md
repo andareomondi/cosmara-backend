@@ -4,6 +4,11 @@ Re-check with `manage.py check --deploy`, `pytest`, and `ruff check .`.
 
 ## Fixed
 
+- Django admin was open to any staff flag and any staff user could change roles. Admin now requires `super_admin`; only superusers can change access fields.
+- Contact messages were readable by facilitators. Now super-admin only, as under Supabase.
+- `GET /staff/shop/products/<id>/` returned 500. Fixed.
+- Duplicate `/api/v1/me/` route removed; the frontend uses `/auth/me/`.
+- Permission matrix test added: every endpoint is checked against a written policy, and new staff views must be classified.
 - List endpoints wrapped results in pagination objects the frontend cannot read. The global paginator is now off; views opt in.
 - Models were not registered in the admin. Every app now has `admin.py`; `tests/test_admin.py` fails if any model is missing.
 - Audit log existed but was editable, not shown in the admin, and missing on several writes. Rows are now append-only, visible read-only, and written for car deletes and availability, shop product and settings changes, wedding notes, and profile updates.

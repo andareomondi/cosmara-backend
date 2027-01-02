@@ -255,6 +255,11 @@ class StaffProductListCreateView(APIView):
 class StaffProductDetailView(StaffProductListCreateView):
     permission_classes = [IsStaff]
 
+    @extend_schema(responses=ProductSerializer)
+    def get(self, request, pk):
+        product = get_object_or_404(ShopProduct, pk=pk)
+        return Response(ProductSerializer(product, context={"include_inactive": True}).data)
+
     @extend_schema(request=ProductSerializer, responses=ProductSerializer)
     def patch(self, request, pk):
         product = get_object_or_404(ShopProduct, pk=pk)
