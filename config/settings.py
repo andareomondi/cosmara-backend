@@ -1,57 +1,108 @@
-"""Django settings. Everything secret or environment-specific comes from the environment."""
+"""Django settings for the Cosmara backend.
+
+Values come from environment variables. In development they are read from a ``.env`` file in the
+project root (see ``.env.example``). Real environment variables always take precedence over the file.
+
+Sections follow the order in the Django settings reference:
+paths, environment, core, applications, middleware, templates, database, authentication,
+internationalisation, static files, then the project's own settings.
+"""
 
 import os
 from datetime import timedelta
 from pathlib import Path
 
-import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
+# --------------------------------------------------------------------------------------------------
+# Paths and environment
+# --------------------------------------------------------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+load_dotenv(BASE_DIR / ".env")
+
 
 def env(name, default=None, cast=str):
-    value = os.environ.get(name, default)
+    """Read an optional environment variable and convert it to ``cast``."""
+    value = os.environ.get(name)
     if value is None or value == "":
-        return default
+        if not isinstance(default, str) or default == "":
+            return default
+        value = default  # string defaults go through the same cast as real values
     if cast is bool:
-        return str(value).lower() in {"1", "true", "yes", "on"}
+        return value.strip().lower() in {"1", "true", "yes", "on"}
     if cast is list:
-        return [item.strip() for item in str(value).split(",") if item.strip()]
+        return [item.strip() for item in value.split(",") if item.strip()]
     return cast(value)
 
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
+def env_required(name):
+    """Read an environment variable that must be set. Fails at startup if it is missing."""
+    value = os.environ.get(name)
+    if not value:
+        raise ImproperlyConfigured(f"The environment variable {name} is not set. Add it to .env.")
+    return value
+
+
+# --------------------------------------------------------------------------------------------------
+# Core
+# --------------------------------------------------------------------------------------------------
+
+SECRET_KEY = env_required("DJANGO_SECRET_KEY")
 DEBUG = env("DJANGO_DEBUG", False, bool)
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver", list)
 
-INSTALLED_APPS = [
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+
+# --------------------------------------------------------------------------------------------------
+# Applications
+# --------------------------------------------------------------------------------------------------
+
+DJANGO_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
-    "django.contrib.postgres",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
+]
+
+THIRD_PARTY_APPS = [
     "rest_framework",
     "drf_spectacular",
     "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
-    "apps.core",
-    "apps.accounts",
-    "apps.cars",
-    "apps.reviews",
-    "apps.bookings",
-    "apps.payments",
-    "apps.airport",
-    "apps.weddings",
-    "apps.tours",
-    "apps.shop",
-    "apps.partners",
-    "apps.gallery",
-    "apps.support",
-    "apps.notifications",
-    "apps.storage",
 ]
+
+# Project apps live in ``apps/<name>``. The ``apps.`` prefix is added here, once.
+LOCAL_APP_NAMES = [
+    "core",
+    "accounts",
+    "cars",
+    "reviews",
+    "bookings",
+    "payments",
+    "airport",
+    "weddings",
+    "tours",
+    "shop",
+    "partners",
+    "gallery",
+    "support",
+    "notifications",
+    "storage",
+]
+LOCAL_APPS = [f"apps.{name}" for name in LOCAL_APP_NAMES]
+
+INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+
+# --------------------------------------------------------------------------------------------------
+# Middleware and templates
+# --------------------------------------------------------------------------------------------------
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -64,9 +115,6 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
-
-ROOT_URLCONF = "config.urls"
-WSGI_APPLICATION = "config.wsgi.application"
 
 TEMPLATES = [
     {
@@ -83,12 +131,27 @@ TEMPLATES = [
     },
 ]
 
+# --------------------------------------------------------------------------------------------------
+# Database (PostgreSQL). Django creates its own ``test_<DB_NAME>`` database for the test run.
+# --------------------------------------------------------------------------------------------------
+
 DATABASES = {
-    "default": dj_database_url.config(
-        default="postgres://postgres:postgres@localhost:5432/cosmara_dev",
-        conn_max_age=60,
-    )
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env_required("DB_NAME"),
+        "USER": env_required("DB_USER"),
+        "PASSWORD": env_required("DB_PASSWORD"),
+        "HOST": env_required("DB_HOST"),
+        "PORT": env_required("DB_PORT"),
+        "CONN_MAX_AGE": 60,
+    }
 }
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --------------------------------------------------------------------------------------------------
+# Authentication
+# --------------------------------------------------------------------------------------------------
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -104,16 +167,32 @@ PASSWORD_HASHERS = [
     "apps.accounts.hashers.SupabaseBcryptHasher",
 ]
 
+# Cookies used by the API (set by the login endpoints, read by CookieJWTAuthentication).
+AUTH_COOKIE_DOMAIN = env("COOKIE_DOMAIN", None)
+AUTH_COOKIE_SECURE = not DEBUG
+ACCESS_COOKIE = "cosmara_access"
+REFRESH_COOKIE = "cosmara_refresh"
+CSRF_COOKIE = "cosmara_csrf"
+
+# --------------------------------------------------------------------------------------------------
+# Internationalisation
+# --------------------------------------------------------------------------------------------------
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Africa/Nairobi"
 USE_I18N = True
 USE_TZ = True
 
+# --------------------------------------------------------------------------------------------------
+# Static files
+# --------------------------------------------------------------------------------------------------
+
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# ---- API -------------------------------------------------------------------
+# --------------------------------------------------------------------------------------------------
+# Django REST framework and JWT
+# --------------------------------------------------------------------------------------------------
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "apps.core.schema.CsrfAwareAutoSchema",
@@ -144,25 +223,51 @@ SIMPLE_JWT = {
     "USER_ID_CLAIM": "user_id",
 }
 
-AUTH_COOKIE_DOMAIN = env("COOKIE_DOMAIN", None)
-AUTH_COOKIE_SECURE = not DEBUG
-ACCESS_COOKIE = "cosmara_access"
-REFRESH_COOKIE = "cosmara_refresh"
-CSRF_COOKIE = "cosmara_csrf"
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Cosmara API",
+    "DESCRIPTION": "Backend for the Cosmara car-hire platform. Sign in with POST /api/v1/auth/login/, "
+                   "then use the Authorize button or the browser session cookies.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": (["rest_framework.permissions.AllowAny"] if env("API_DOCS_PUBLIC", False, bool)
+                          else ["apps.core.permissions.IsSuperAdmin"]),
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SWAGGER_UI_SETTINGS": {"persistAuthorization": True, "tryItOutEnabled": True},
+}
+
+# --------------------------------------------------------------------------------------------------
+# CORS and CSRF (the Next.js frontend calls the API with cookies)
+# --------------------------------------------------------------------------------------------------
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS", "http://localhost:3000", list)
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
-# ---- Product settings --------------------------------------------------------
+# --------------------------------------------------------------------------------------------------
+# HTTPS (only when not in debug mode)
+# --------------------------------------------------------------------------------------------------
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env("DJANGO_SECURE_SSL_REDIRECT", True, bool)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+
+# --------------------------------------------------------------------------------------------------
+# Product settings (Cosmara)
+# --------------------------------------------------------------------------------------------------
 
 FRONTEND_URL = env("FRONTEND_URL", "http://localhost:3000")
 API_PUBLIC_URL = env("API_PUBLIC_URL", "http://localhost:8000")
 TURNSTILE_SECRET_KEY = env("TURNSTILE_SECRET_KEY", "")
 TEAM_INBOX = env("TEAM_INBOX", "cosmaragroup@gmail.com")
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", "")
+
+PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", "")
+
 RESEND_API_KEY = env("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = env("RESEND_FROM_EMAIL", "Cosmara <bookings@cosmara.co.ke>")
-GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", "")
 
 PAYMENT_WINDOW_MINUTES = 30          # bookings still unpaid after this expire (matches the old pg_cron job)
 AIRPORT_CLOSE_AFTER_DAYS = 1         # pickups one day past arrival are closed (matches the old pg_cron job)
@@ -170,11 +275,11 @@ MAX_PAYMENT_ATTEMPTS = 3
 MIN_PARTNER_AGE_YEARS = 18
 MIN_CAR_PHOTOS = 5
 
-PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", "")
+# --------------------------------------------------------------------------------------------------
+# Storage. "memory" for tests and local development, "r2" in production (Cloudflare R2).
+# --------------------------------------------------------------------------------------------------
 
-# ---- Storage -----------------------------------------------------------------
-
-STORAGE_BACKEND = env("STORAGE_BACKEND", "memory")   # "r2" in production, "memory" in tests and local dev
+STORAGE_BACKEND = env("STORAGE_BACKEND", "memory")
 R2 = {
     "ACCOUNT_ID": env("R2_ACCOUNT_ID", ""),
     "ACCESS_KEY_ID": env("R2_ACCESS_KEY_ID", ""),
@@ -183,7 +288,9 @@ R2 = {
     "PUBLIC_BASE_URL": env("R2_PUBLIC_BASE_URL", "https://images.cosmara.co.ke"),
 }
 
-# ---- Logging and monitoring ---------------------------------------------------
+# --------------------------------------------------------------------------------------------------
+# Logging and error monitoring
+# --------------------------------------------------------------------------------------------------
 
 SENTRY_DSN = env("SENTRY_DSN", "")
 if SENTRY_DSN:
@@ -196,23 +303,4 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
-}
-
-if not DEBUG:
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SECURE_SSL_REDIRECT = env("DJANGO_SECURE_SSL_REDIRECT", True, bool)
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = 31536000
-
-SPECTACULAR_SETTINGS = {
-    "TITLE": "Cosmara API",
-    "DESCRIPTION": "Backend for the Cosmara car-hire platform. Sign in with POST /api/v1/auth/login/, "
-                   "then use the Authorize button or the browser session cookies.",
-    "VERSION": "1.0.0",
-    "SERVE_INCLUDE_SCHEMA": False,
-    "SERVE_PERMISSIONS": (["rest_framework.permissions.AllowAny"] if env("API_DOCS_PUBLIC", default=False, cast=bool)
-                          else ["apps.core.permissions.IsSuperAdmin"]),
-    "COMPONENT_SPLIT_REQUEST": True,
-    "SWAGGER_UI_SETTINGS": {"persistAuthorization": True, "tryItOutEnabled": True},
 }

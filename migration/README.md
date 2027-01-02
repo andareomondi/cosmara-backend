@@ -19,7 +19,7 @@ Keep them on the machine that runs the import, and delete them afterwards.
 
 1. Take a fresh export of the Supabase data (the `01*` files) from the live project.
 2. Migrate the target database: `python manage.py migrate`.
-3. Set `DATABASE_URL` to the target database. Keep `STORAGE_BACKEND=r2` and the R2 variables set.
+3. Point `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT` at the target database in `.env`. Keep `STORAGE_BACKEND=r2` and the R2 variables set.
 4. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (migration-only variables, see the main README).
 
 ## Run
@@ -27,12 +27,13 @@ Keep them on the machine that runs the import, and delete them afterwards.
 Run from the backend folder, in this order. Each step stops on the first error.
 
 ```bash
-export DATABASE_URL=postgres://...          # target database
-P="psql $DATABASE_URL -v ON_ERROR_STOP=1 -q"
+# manage.py dbshell connects with the database settings from .env, so no extra setup is needed.
+# Arguments after "--" go straight to psql.
+PSQL="-v ON_ERROR_STOP=1 -q"
 
-$P -f migration/supabase-export/01_staging_public.sql
-$P -f migration/supabase-export/01b_staging_auth.sql
-$P -f migration/supabase-export/02_transform.sql      # prints staged vs imported counts
+.venv/bin/python manage.py dbshell -- $PSQL -f migration/supabase-export/01_staging_public.sql
+.venv/bin/python manage.py dbshell -- $PSQL -f migration/supabase-export/01b_staging_auth.sql
+.venv/bin/python manage.py dbshell -- $PSQL -f migration/supabase-export/02_transform.sql   # prints staged vs imported counts
 
 .venv/bin/python migration/supabase-export/03_copy_images.py
 ```
@@ -44,7 +45,7 @@ After a successful run:
 
 ```bash
 rm migration/supabase-export/01_staging_public.sql migration/supabase-export/01b_staging_auth.sql
-$P -c "DROP SCHEMA supabase_legacy CASCADE;"          # optional, once you are happy with the data
+.venv/bin/python manage.py dbshell -- -c "DROP SCHEMA supabase_legacy CASCADE;"   # optional, once you are happy with the data
 ```
 
 ## What is mapped

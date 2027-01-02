@@ -3,10 +3,9 @@
 Run from the backend folder, after 01_staging_public.sql has been loaded on the target DB:
 
     cd /srv/cosmara-backend
-    export DATABASE_URL=postgres://...            # target database
+    # DB_* variables in .env point at the target database
     export SUPABASE_URL=https://axpglbklaqelbbkbynul.supabase.co
     export SUPABASE_SERVICE_ROLE_KEY=...          # from the Supabase dashboard; never commit it
-    export DJANGO_SETTINGS_MODULE=config.settings
     export STORAGE_BACKEND=r2 R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=...
     .venv/bin/python migration/supabase-export/03_copy_images.py
 
@@ -15,8 +14,8 @@ Safe to re-run: objects already in R2 are skipped. Prints a summary and exits no
 import os
 import sys
 
-import django
 import boto3
+import django
 import requests
 from django.db import connection
 

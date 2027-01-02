@@ -14,16 +14,17 @@ It reaches this API over HTTPS. See "How the frontend uses this API" below.
 python3.13 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env            # then edit .env (see the table below)
-set -a; . ./.env; set +a        # settings read the shell environment, not .env itself
 python manage.py migrate
 python manage.py createsuperuser  # creates a super_admin account
 python manage.py runserver        # http://localhost:8000
 ```
 
-Tests use a separate database:
+Settings read `.env` automatically (through `python-dotenv`). Real environment variables override it.
+
+Tests use a separate database that Django creates and drops itself (`test_<DB_NAME>`):
 
 ```bash
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/cosmara_test pytest
+pytest
 ```
 
 Local runs and tests use in-memory file storage unless `STORAGE_BACKEND=r2` is set. Paystack calls
@@ -39,7 +40,7 @@ Settings are read in `config/settings.py`. Copy `.env.example` to `.env` (never 
 | `DJANGO_DEBUG` | no (`0`) | Debug mode. Keep `0` in production. |
 | `DJANGO_ALLOWED_HOSTS` | yes | Comma-separated hosts, e.g. `api.cosmara.co.ke`. |
 | `DJANGO_SECURE_SSL_REDIRECT` | no (`true`) | Redirect HTTP to HTTPS. Set `false` for local plain-HTTP runs. |
-| `DATABASE_URL` | yes | Postgres connection string. |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | yes | PostgreSQL connection, read in `DATABASES` in `config/settings.py`. |
 | `CORS_ALLOWED_ORIGINS` | yes | Frontend origins allowed to call the API with cookies. |
 | `COOKIE_DOMAIN` | yes | Cookie domain, e.g. `.cosmara.co.ke`, so sessions work on every subdomain. |
 | `FRONTEND_URL` | yes | Public site URL. Used for links in emails and Paystack return URLs. |
